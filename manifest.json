@@ -1,22 +1,23 @@
 {
-  "name": "SUNIL Multi-Speaker Sync",
+  "name": "Sunil Audio",
   "short_name": "Sunil Audio",
   "description": "Multi-speaker audio broadcast app with Firebase PIN sync and admin panel.",
-  "start_url": "/sunil-audio-sync/",
-  "scope": "/sunil-audio-sync/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0b1220",
   "theme_color": "#0b1220",
   "icons": [
     {
-      "src": "https://sunilbarik6699-code.github.io/sunil-audio-sync/icon-192.png",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230b1220'/%3E%3Ccircle cx='96' cy='96' r='54' fill='%232563eb'/%3E%3Ctext x='96' y='118' font-size='72' text-anchor='middle' fill='white' font-family='Arial'%3ES%3C/text%3E%3C/svg%3E",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/svg+xml"
     },
     {
-      "src": "https://sunilbarik6699-code.github.io/sunil-audio-sync/icon-512.png",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%230b1220'/%3E%3Ccircle cx='256' cy='256' r='144' fill='%232563eb'/%3E%3Ctext x='256' y='312' font-size='188' text-anchor='middle' fill='white' font-family='Arial'%3ES%3C/text%3E%3C/svg%3E",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/svg+xml"
     }
   ]
 }
