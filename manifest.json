@@ -1,0 +1,22 @@
+{
+  "name": "SUNIL Multi-Speaker Sync",
+  "short_name": "Sunil Audio",
+  "description": "Multi-speaker audio broadcast app with Firebase PIN sync and admin panel.",
+  "start_url": "/sunil-audio-sync/",
+  "scope": "/sunil-audio-sync/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    {
+      "src": "https://sunilbarik6699-code.github.io/sunil-audio-sync/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://sunilbarik6699-code.github.io/sunil-audio-sync/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
