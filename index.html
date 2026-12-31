@@ -24,18 +24,20 @@
     </div>
 
     <div id="userBox" class="space-y-3 bg-[#0f172a] p-4 rounded-2xl">
-      <input id="pinInput" type="password" maxlength="6" inputmode="numeric" placeholder="6-Digit PIN (123456)"
+      <input id="pinInput" type="password" maxlength="6" inputmode="numeric" placeholder="Enter 6-Digit PIN"
         class="w-full py-3 rounded-xl bg-slate-800 border border-slate-700 text-center text-lg font-bold tracking-widest" />
       <button onclick="loginUser()" class="w-full py-3 rounded-xl bg-sky-400 text-slate-950 font-extrabold">Enter App</button>
-      <p id="userErr" class="hidden text-xs text-rose-400">PIN गलत है। डिफ़ॉल्ट PIN: 123456</p>
+      <p id="userErr" class="hidden text-xs text-rose-400">PIN गलत है।</p>
     </div>
 
     <div id="adminBox" class="hidden space-y-3 bg-[#0f172a] p-4 rounded-2xl">
-      <input id="adminPassInput" type="password" placeholder="Admin Password (sunil123)"
+      <input id="adminPassInput" type="password" placeholder="Enter Admin Password"
         class="w-full py-3 rounded-xl bg-slate-800 border border-slate-700 text-center text-sm font-bold" />
       <button onclick="loginAdmin()" class="w-full py-3 rounded-xl bg-amber-400 text-slate-950 font-extrabold">Login as Admin</button>
-      <p id="adminErr" class="hidden text-xs text-rose-400">Admin Password गलत है। डिफ़ॉल्ट: sunil123</p>
+      <p id="adminErr" class="hidden text-xs text-rose-400">Admin Password गलत है।</p>
     </div>
+
+    <p id="syncStatus" class="text-[11px] text-slate-400">Sync: Connecting to Firebase...</p>
   </section>
 
   <!-- MAIN APP -->
@@ -52,12 +54,24 @@
     </div>
 
     <!-- ADMIN PANEL -->
-    <div id="adminPanel" class="hidden bg-[#0f172a] border border-amber-500/40 rounded-2xl p-4 space-y-2">
-      <div class="text-xs font-bold text-amber-300">Admin Panel — PIN बदलें</div>
-      <input id="newPinInput" maxlength="6" inputmode="numeric" placeholder="New 6-digit PIN"
-        class="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-      <button onclick="saveNewPin()" class="w-full py-2 rounded-xl bg-emerald-400 text-slate-950 text-xs font-extrabold">Save PIN</button>
-      <p id="pinSavedMsg" class="hidden text-xs text-emerald-400">PIN अपडेट हो गया!</p>
+    <div id="adminPanel" class="hidden bg-[#0f172a] border border-amber-500/40 rounded-2xl p-4 space-y-3">
+      <div class="text-xs font-bold text-amber-300">Admin Panel — सब मोबाइलों के लिए सेटिंग्स</div>
+
+      <div class="space-y-2">
+        <div class="text-[11px] text-slate-300 font-semibold">1. User 6-Digit PIN बदलें</div>
+        <input id="newPinInput" maxlength="6" inputmode="numeric" placeholder="New 6-Digit User PIN"
+          class="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+        <button onclick="saveNewPin()" class="w-full py-2 rounded-xl bg-emerald-400 text-slate-950 text-xs font-extrabold">Save User PIN</button>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-slate-800">
+        <div class="text-[11px] text-slate-300 font-semibold">2. Admin Password बदलें</div>
+        <input id="newAdminPassInput" type="password" placeholder="New Admin Password"
+          class="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+        <button onclick="saveNewAdminPass()" class="w-full py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">Save Admin Password</button>
+      </div>
+
+      <p id="adminMsg" class="hidden text-xs text-emerald-400"></p>
     </div>
 
     <!-- HOST / SPEAKER TABS -->
@@ -82,11 +96,58 @@
   </main>
 
   <script>
-    const ADMIN_PASS = "sunil123";
-    let currentPin = localStorage.getItem("sunil_pin") || "123456";
+    const FIREBASE_DB_URL = "https://sunil-audio-sync-default-rtdb.firebaseio.com";
+
+    const FALLBACK_ADMIN_PASS = "sunil123";
+    const FALLBACK_USER_PIN = "123456";
+
+    let currentPin = localStorage.getItem("sunil_pin") || FALLBACK_USER_PIN;
+    let currentAdminPass = localStorage.getItem("sunil_admin_pass") || FALLBACK_ADMIN_PASS;
     let isAdmin = false;
     let peer = null;
     let roomId = null;
+
+    function hasCloud() {
+      return Boolean(FIREBASE_DB_URL && FIREBASE_DB_URL.trim().startsWith("https://"));
+    }
+
+    async function loadConfigFromCloud() {
+      const statusEl = document.getElementById("syncStatus");
+      if (!hasCloud()) {
+        statusEl.textContent = "Sync: Local Mode";
+        return;
+      }
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, "")}/auth.json`, { cache: "no-store" });
+        const data = await res.json();
+        if (data) {
+          if (data.userPin) {
+            currentPin = String(data.userPin);
+            localStorage.setItem("sunil_pin", currentPin);
+          }
+          if (data.adminPass) {
+            currentAdminPass = String(data.adminPass);
+            localStorage.setItem("sunil_admin_pass", currentAdminPass);
+          }
+          statusEl.textContent = "Sync: Firebase Connected (All Mobiles)";
+        } else {
+          await saveConfigToCloud({ userPin: currentPin, adminPass: currentAdminPass });
+          statusEl.textContent = "Sync: Firebase Initialized";
+        }
+      } catch (e) {
+        statusEl.textContent = "Sync: Offline / Check Firebase Rules";
+      }
+    }
+
+    async function saveConfigToCloud(patchObj) {
+      if (!hasCloud()) return false;
+      const res = await fetch(`${FIREBASE_DB_URL.replace(/\/$/, "")}/auth.json`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patchObj),
+      });
+      return res.ok;
+    }
 
     function setMode(mode) {
       const isUser = mode === "user";
@@ -108,7 +169,8 @@
       initHostPeer();
     }
 
-    function loginUser() {
+    async function loginUser() {
+      await loadConfigFromCloud();
       const val = document.getElementById("pinInput").value.trim();
       if (val === currentPin) {
         document.getElementById("userErr").classList.add("hidden");
@@ -118,9 +180,10 @@
       }
     }
 
-    function loginAdmin() {
+    async function loginAdmin() {
+      await loadConfigFromCloud();
       const val = document.getElementById("adminPassInput").value.trim();
-      if (val === ADMIN_PASS) {
+      if (val === currentAdminPass) {
         document.getElementById("adminErr").classList.add("hidden");
         openMain(true);
       } else {
@@ -139,13 +202,34 @@
       document.getElementById("adminPanel").classList.toggle("hidden");
     }
 
-    function saveNewPin() {
+    function showAdminMsg(text) {
+      const el = document.getElementById("adminMsg");
+      el.textContent = text;
+      el.classList.remove("hidden");
+    }
+
+    async function saveNewPin() {
       const p = document.getElementById("newPinInput").value.trim();
-      if (/^\d{6}$/.test(p)) {
-        currentPin = p;
-        localStorage.setItem("sunil_pin", p);
-        document.getElementById("pinSavedMsg").classList.remove("hidden");
+      if (!/^\d{6}$/.test(p)) {
+        showAdminMsg("कृपया 6 अंकों का PIN डालें।");
+        return;
       }
+      currentPin = p;
+      localStorage.setItem("sunil_pin", p);
+      const ok = await saveConfigToCloud({ userPin: p });
+      showAdminMsg(ok ? "User PIN सब मोबाइलों के लिए अपडेट हो गया!" : "Local में सेव हुआ।");
+    }
+
+    async function saveNewAdminPass() {
+      const pass = document.getElementById("newAdminPassInput").value.trim();
+      if (pass.length < 4) {
+        showAdminMsg("Admin Password कम से कम 4 अक्षरों का रखें।");
+        return;
+      }
+      currentAdminPass = pass;
+      localStorage.setItem("sunil_admin_pass", pass);
+      const ok = await saveConfigToCloud({ adminPass: pass });
+      showAdminMsg(ok ? "Admin Password सब जगह अपडेट हो गया!" : "Local में सेव हुआ।");
     }
 
     function switchRole(role) {
@@ -195,6 +279,8 @@
         });
       });
     }
+
+    loadConfigFromCloud();
   </script>
 </body>
 </html>
