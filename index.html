@@ -1,474 +1,200 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SUNIL - Multi-Speaker Sync</title>
-
-  <!-- Google Font: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-    rel="stylesheet"
-  />
-
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- PeerJS for Free WebRTC Multi-Device Audio Broadcasting -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-
-  <script>
-    // Safely configure Inter as default font family in Tailwind (prevents crash if CDN fails)
-    if (window.tailwind) {
-      window.tailwind.config = {
-        theme: {
-          extend: {
-            fontFamily: {
-              sans: ['Inter', 'system-ui', 'sans-serif'],
-            },
-          },
-        },
-      };
-    }
-  </script>
-
-  <!-- Dark Theme & Visibility Fallback (prevents white screen if Tailwind CDN is slow or blocked) -->
   <style>
-    :root {
-      color-scheme: dark;
-    }
-    html, body {
-      background-color: #0b1220;
-      color: #f1f5f9;
-      margin: 0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-    .hidden {
-      display: none !important;
-    }
+    html, body { background: #0b1220; color: #f1f5f9; font-family: system-ui, sans-serif; }
+    .hidden { display: none !important; }
   </style>
 </head>
-<body class="font-sans min-h-screen bg-[#0b1220] text-slate-100 flex items-center justify-center p-3 sm:p-6 selection:bg-sky-500/30">
+<body class="min-h-screen flex items-center justify-center p-4">
 
-  <!-- ==================== 1. PASSWORD LOCK SCREEN ==================== -->
-  <section
-    id="lockScreen"
-    class="w-full max-w-md bg-[#1e293b] border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden p-6 sm:p-8 text-center"
-  >
-    <!-- Brand Header -->
-    <div class="mb-5">
-      <div class="text-2xl sm:text-3xl font-extrabold tracking-tight text-red-500 uppercase leading-tight mb-0.5">
-        SUNIL
-      </div>
-      <div class="inline-flex items-center justify-center gap-2 mb-2">
-        <span class="text-2xl" aria-hidden="true">🔊</span>
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#38bdf8] leading-tight">
-          Multi-Speaker Sync
-        </h1>
-      </div>
-      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700 text-xs font-semibold text-slate-300 mt-1">
-        <span aria-hidden="true">🔒</span> Protected Access
-      </div>
+  <!-- LOCK SCREEN -->
+  <section id="lockScreen" class="w-full max-w-md bg-[#1e293b] border border-slate-700 rounded-3xl p-6 space-y-4 text-center">
+    <div class="text-2xl font-extrabold text-red-500">SUNIL</div>
+    <h1 class="text-2xl font-extrabold text-sky-400">🔊 Multi-Speaker Sync</h1>
+
+    <div class="grid grid-cols-2 gap-2 bg-[#0f172a] p-1.5 rounded-2xl">
+      <button id="tabUserLogin" onclick="setMode('user')" class="py-2 rounded-xl text-xs font-bold bg-sky-400 text-slate-950">User Login</button>
+      <button id="tabAdminLogin" onclick="setMode('admin')" class="py-2 rounded-xl text-xs font-bold text-slate-300">Admin Login</button>
     </div>
 
-    <!-- Login Mode Switcher: Public User vs Admin -->
-    <div class="grid grid-cols-2 gap-2 bg-[#0f172a] p-1.5 rounded-2xl border border-slate-800 mb-4">
-      <button
-        type="button"
-        id="loginTabUser"
-        onclick="switchLoginMode('user')"
-        class="py-2.5 px-2 rounded-xl text-xs font-bold transition bg-[#38bdf8] text-[#0f172a] shadow"
-      >
-        👤 User Login
-      </button>
-      <button
-        type="button"
-        id="loginTabAdmin"
-        onclick="switchLoginMode('admin')"
-        class="py-2.5 px-2 rounded-xl text-xs font-bold transition text-slate-300 hover:text-white"
-      >
-        🛡️ Admin Login
-      </button>
+    <div id="userBox" class="space-y-3 bg-[#0f172a] p-4 rounded-2xl">
+      <input id="pinInput" type="password" maxlength="6" inputmode="numeric" placeholder="6-Digit PIN (123456)"
+        class="w-full py-3 rounded-xl bg-slate-800 border border-slate-700 text-center text-lg font-bold tracking-widest" />
+      <button onclick="loginUser()" class="w-full py-3 rounded-xl bg-sky-400 text-slate-950 font-extrabold">Enter App</button>
+      <p id="userErr" class="hidden text-xs text-rose-400">PIN गलत है। डिफ़ॉल्ट PIN: 123456</p>
     </div>
 
-    <!-- USER LOGIN CARD (Common / Public Users) -->
-    <div id="userLoginBox" class="bg-[#0f172a] border border-slate-800 rounded-2xl p-5 space-y-4">
-      <div class="text-left">
-        <label for="appPasswordInput" class="block text-xs font-semibold text-slate-400 mb-2">
-          Enter 6-Digit App PIN
-        </label>
-        <div class="relative">
-          <input
-            type="password"
-            id="appPasswordInput"
-            maxlength="6"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            autocomplete="off"
-            placeholder="••••••"
-            oninput="handleNumericInput(this, 6)"
-            onkeydown="if (event.key === 'Enter') unlockApp()"
-            class="w-full py-3.5 pl-4 pr-12 rounded-xl bg-[#1e293b] border border-slate-700 text-white text-center text-2xl font-bold tracking-[0.45em] placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-[#38bdf8] transition"
-          />
-          <button
-            type="button"
-            onclick="togglePasswordVisibility('appPasswordInput', this)"
-            aria-label="Toggle PIN visibility"
-            class="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700/70 transition"
-          >
-            👁️
-          </button>
-        </div>
-      </div>
-
-      <!-- Inline Validation Error -->
-      <p id="lockError" class="hidden text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg py-2 px-3">
-        Incorrect 6-digit PIN. Please try again.
-      </p>
-
-      <!-- Unlock Action -->
-      <button
-        type="button"
-        id="unlockBtn"
-        onclick="unlockApp()"
-        class="w-full py-3.5 px-4 rounded-xl bg-[#38bdf8] hover:bg-sky-400 active:scale-[0.98] text-[#0f172a] font-extrabold text-base shadow-lg shadow-sky-500/20 transition"
-      >
-        🔓 Enter App
-      </button>
-    </div>
-
-    <!-- ADMIN LOGIN CARD (Sunil Kumar Only) -->
-    <div id="adminLoginBox" class="hidden bg-[#0f172a] border border-amber-500/30 rounded-2xl p-5 space-y-4">
-      <div class="text-left">
-        <div class="flex items-center justify-between mb-2">
-          <label for="adminLoginPasswordInput" class="block text-xs font-semibold text-amber-300">
-            Admin Password (Sunil Kumar)
-          </label>
-          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300">
-            Admin Only
-          </span>
-        </div>
-        <div class="relative">
-          <input
-            type="password"
-            id="adminLoginPasswordInput"
-            autocomplete="off"
-            placeholder="Enter Admin Password"
-            onkeydown="if (event.key === 'Enter') loginAsAdmin()"
-            class="w-full py-3.5 pl-4 pr-12 rounded-xl bg-[#1e293b] border border-slate-700 text-white text-sm font-semibold placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-400 transition"
-          />
-          <button
-            type="button"
-            onclick="togglePasswordVisibility('adminLoginPasswordInput', this)"
-            aria-label="Toggle Admin password visibility"
-            class="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700/70 transition"
-          >
-            👁️
-          </button>
-        </div>
-      </div>
-
-      <!-- Inline Admin Login Error -->
-      <p id="adminLoginError" class="hidden text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg py-2 px-3">
-        Invalid Admin Password. Access denied.
-      </p>
-
-      <!-- Admin Login Action -->
-      <button
-        type="button"
-        onclick="loginAsAdmin()"
-        class="w-full py-3.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-[#0f172a] font-extrabold text-base shadow-lg shadow-amber-500/20 transition"
-      >
-        🛡️ Login as Admin
-      </button>
+    <div id="adminBox" class="hidden space-y-3 bg-[#0f172a] p-4 rounded-2xl">
+      <input id="adminPassInput" type="password" placeholder="Admin Password (sunil123)"
+        class="w-full py-3 rounded-xl bg-slate-800 border border-slate-700 text-center text-sm font-bold" />
+      <button onclick="loginAdmin()" class="w-full py-3 rounded-xl bg-amber-400 text-slate-950 font-extrabold">Login as Admin</button>
+      <p id="adminErr" class="hidden text-xs text-rose-400">Admin Password गलत है। डिफ़ॉल्ट: sunil123</p>
     </div>
   </section>
 
-  <!-- ==================== 2. ADMIN PANEL MODAL ==================== -->
-  <div
-    id="adminModal"
-    class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-    onclick="if (event.target === this) closeAdminModal()"
-  >
-    <div class="w-full max-w-sm bg-[#1e293b] border border-slate-700 rounded-3xl shadow-2xl p-6 space-y-4">
-      <!-- Modal Header -->
-      <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
-        <div class="flex items-center gap-2.5">
-          <span class="text-lg" aria-hidden="true">🛡️</span>
-          <div class="text-left">
-            <h2 class="text-base font-extrabold text-white leading-tight">Admin: Sunil Kumar</h2>
-            <p class="text-[11px] font-medium text-sky-400">Admin Panel • Password Control</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onclick="closeAdminModal()"
-          aria-label="Close Admin Panel"
-          class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-sm font-bold transition"
-        >
-          ✕
-        </button>
+  <!-- MAIN APP -->
+  <main id="mainApp" class="hidden w-full max-w-md bg-[#1e293b] border border-slate-700 rounded-3xl p-5 space-y-4">
+    <div class="flex items-center justify-between">
+      <div>
+        <div class="text-xs font-bold text-red-400">SUNIL</div>
+        <h2 class="text-lg font-extrabold text-sky-400">Multi-Speaker Sync</h2>
       </div>
-
-      <!-- Step 1: Verify Admin Master Password (fallback if opened without admin session) -->
-      <div id="adminAuthStep" class="space-y-3">
-        <p class="text-xs text-slate-400 leading-relaxed">
-          Enter the Admin Master Password to view or change the 6-digit app PIN.
-        </p>
-        <div class="relative">
-          <input
-            type="password"
-            id="adminKeyInput"
-            placeholder="Admin Master Password"
-            autocomplete="off"
-            onkeydown="if (event.key === 'Enter') verifyAdmin()"
-            class="w-full py-3 pl-3.5 pr-11 rounded-xl bg-[#0f172a] border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-[#38bdf8]"
-          />
-          <button
-            type="button"
-            onclick="togglePasswordVisibility('adminKeyInput', this)"
-            aria-label="Toggle Admin password visibility"
-            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white transition"
-          >
-            👁️
-          </button>
-        </div>
-        <p id="adminAuthError" class="hidden text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg py-2 px-3">
-          Invalid Admin Master Password.
-        </p>
-        <button
-          type="button"
-          onclick="verifyAdmin()"
-          class="w-full py-3 rounded-xl bg-[#38bdf8] hover:bg-sky-400 active:scale-[0.98] text-[#0f172a] font-bold text-sm transition"
-        >
-          Verify Admin
-        </button>
-      </div>
-
-      <!-- Step 2: Manage 6-Digit PIN -->
-      <div id="adminSettingsStep" class="hidden space-y-4">
-        <!-- Cloud Server Sync Status -->
-        <div
-          id="cloudSyncBadge"
-          class="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 flex items-center justify-between text-[11px] font-semibold text-amber-300"
-        >
-          <span>☁️ Cloud Server:</span>
-          <span id="cloudSyncText">Local Mode (Add Firebase URL)</span>
-        </div>
-
-        <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-3 flex items-center justify-between">
-          <span class="text-xs text-slate-400">Current All-Apps PIN:</span>
-          <span id="currentPasswordDisplay" class="text-sm font-extrabold text-[#4ade80] tracking-[0.25em]">123456</span>
-        </div>
-
-        <div class="space-y-2.5">
-          <label for="newAppPassword" class="block text-xs font-semibold text-slate-200">
-            Change All Apps / Links Password (6-Digit)
-          </label>
-          <input
-            type="text"
-            id="newAppPassword"
-            maxlength="6"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            autocomplete="off"
-            placeholder="e.g. 654321"
-            oninput="handleNumericInput(this, 6)"
-            onkeydown="if (event.key === 'Enter') saveNewPassword()"
-            class="w-full py-3 px-3.5 rounded-xl bg-[#0f172a] border border-slate-700 text-white text-center text-lg font-bold tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-[#22c55e]"
-          />
-          <button
-            type="button"
-            id="savePinBtn"
-            onclick="saveNewPassword()"
-            class="w-full py-3 rounded-xl bg-[#22c55e] hover:bg-green-400 active:scale-[0.98] text-[#052e16] font-extrabold text-sm transition"
-          >
-            💾 Update All Apps / Links Password
-          </button>
-          <button
-            type="button"
-            onclick="resetDefaultPassword()"
-            class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition"
-          >
-            ↺ Reset to Default (123456)
-          </button>
-          <button
-            type="button"
-            onclick="closeAdminModal(); lockApp();"
-            class="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold text-xs border border-rose-500/30 transition"
-          >
-            🚪 Logout Admin & Lock App
-          </button>
-        </div>
-
-        <p class="text-[11px] text-slate-400 leading-relaxed bg-slate-900/70 p-3 rounded-xl border border-slate-700/70">
-          <strong class="text-slate-200">Cloud Sync:</strong> Paste your free Firebase Realtime Database URL in <code class="text-sky-300">FIREBASE_DB_URL</code> inside the code. Once added, updating the PIN here immediately changes it for <strong>all mobiles and links</strong>.
-        </p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== 3. MAIN APP CONTAINER ==================== -->
-  <main
-    id="mainApp"
-    class="hidden w-full max-w-md bg-[#1e293b] border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden"
-  >
-    <!-- Top App Header -->
-    <header class="relative px-5 pt-6 pb-4 text-center bg-gradient-to-b from-slate-800/90 to-transparent border-b border-slate-700/50">
-      <!-- Visible ONLY when logged in as Admin -->
-      <button
-        type="button"
-        id="adminHeaderBtn"
-        onclick="openAdminModal()"
-        title="Admin: Sunil Kumar"
-        class="hidden absolute top-4 right-4 px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[11px] font-bold text-amber-300 transition"
-      >
-        🛡️ Admin
-      </button>
-
-      <!-- Visible ONLY for normal public users -->
-      <button
-        type="button"
-        id="userLogoutBtn"
-        onclick="lockApp()"
-        title="Logout"
-        class="hidden absolute top-4 right-4 px-2.5 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 transition"
-      >
-        🚪 Exit
-      </button>
-
-      <!-- Red All-Caps Name Above App Title (Same Size) -->
-      <div class="text-2xl sm:text-[26px] font-extrabold tracking-tight text-red-500 uppercase leading-tight mb-0.5">
-        SUNIL
-      </div>
-      <div class="inline-flex items-center justify-center gap-2">
-        <span class="text-2xl" aria-hidden="true">🔊</span>
-        <h1 class="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#38bdf8] leading-tight">
-          Multi-Speaker Sync
-        </h1>
-      </div>
-
-      <!-- Connection Status Badge -->
-      <div class="mt-2.5 flex justify-center">
-        <span
-          id="peerStatusBadge"
-          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700 text-[11px] font-semibold text-amber-300"
-        >
-          <span id="peerStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-          <span id="peerStatusText">Initializing network...</span>
-        </span>
-      </div>
-    </header>
-
-    <!-- Mode Switch Tabs -->
-    <div class="px-4 pt-4">
-      <div class="grid grid-cols-2 gap-2 bg-[#0f172a] p-1.5 rounded-2xl border border-slate-800">
-        <button
-          type="button"
-          id="tabHost"
-          onclick="switchTab('host')"
-          class="py-3 px-2 rounded-xl text-xs sm:text-sm font-bold transition bg-[#38bdf8] text-[#0f172a] shadow"
-        >
-          📡 I'm Host (Broadcast)
-        </button>
-        <button
-          type="button"
-          id="tabGuest"
-          onclick="switchTab('guest')"
-          class="py-3 px-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-300 hover:text-white"
-        >
-          🎧 I'm Speaker (Join)
-        </button>
+      <div class="flex gap-2">
+        <button id="adminBtn" onclick="toggleAdminPanel()" class="hidden px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 text-xs font-bold">Admin</button>
+        <button onclick="logout()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Exit</button>
       </div>
     </div>
 
-    <!-- App Panels Wrapper -->
-    <div class="p-4 sm:p-5 space-y-4">
+    <!-- ADMIN PANEL -->
+    <div id="adminPanel" class="hidden bg-[#0f172a] border border-amber-500/40 rounded-2xl p-4 space-y-2">
+      <div class="text-xs font-bold text-amber-300">Admin Panel — PIN बदलें</div>
+      <input id="newPinInput" maxlength="6" inputmode="numeric" placeholder="New 6-digit PIN"
+        class="w-full py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+      <button onclick="saveNewPin()" class="w-full py-2 rounded-xl bg-emerald-400 text-slate-950 text-xs font-extrabold">Save PIN</button>
+      <p id="pinSavedMsg" class="hidden text-xs text-emerald-400">PIN अपडेट हो गया!</p>
+    </div>
 
-      <!-- ==================== HOST PANEL ==================== -->
-      <section id="panelHost" class="space-y-4">
-        <!-- Room Code Card -->
-        <div class="bg-[#0f172a] border border-slate-800 rounded-2xl p-4 text-center space-y-2.5">
-          <p class="text-xs font-medium text-slate-400">
-            Share this 4-digit Room Code with friends
-          </p>
-          <div
-            id="myRoomCode"
-            class="text-4xl font-extrabold tracking-[0.28em] text-[#4ade80] pl-[0.28em] select-all"
-          >
-            ----
-          </div>
-          <div class="flex items-center justify-center gap-2 pt-1">
-            <button
-              type="button"
-              onclick="copyRoomCode()"
-              class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition active:scale-95"
-            >
-              📋 Copy Code
-            </button>
-            <button
-              type="button"
-              onclick="regenerateRoomCode()"
-              class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition active:scale-95"
-            >
-              🔄 New Code
-            </button>
-          </div>
-          <div class="pt-1">
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/90 border border-slate-700/80 text-xs font-semibold text-slate-300">
-              📱 Connected Phones: <span id="peerCount" class="text-[#4ade80] font-extrabold">0</span>
-            </span>
-          </div>
-        </div>
+    <!-- HOST / SPEAKER TABS -->
+    <div class="grid grid-cols-2 gap-2 bg-[#0f172a] p-1.5 rounded-2xl">
+      <button id="btnHost" onclick="switchRole('host')" class="py-2.5 rounded-xl text-xs font-bold bg-sky-400 text-slate-950">Host</button>
+      <button id="btnGuest" onclick="switchRole('guest')" class="py-2.5 rounded-xl text-xs font-bold text-slate-300">Speaker</button>
+    </div>
 
-        <!-- Song Selection & Broadcast Player -->
-        <div class="bg-[#0f172a] border border-slate-800 rounded-2xl p-4 space-y-3">
-          <label
-            for="audioFile"
-            class="w-full cursor-pointer flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-dashed border-sky-400/60 text-sky-300 font-bold text-sm transition active:scale-[0.99]"
-          >
-            <span aria-hidden="true">🎵</span>
-            <span>Select a Song (MP3 / Audio)</span>
-            <input
-              type="file"
-              id="audioFile"
-              accept="audio/*"
-              class="hidden"
-              onchange="handleSongSelected(event)"
-            />
-          </label>
+    <div id="hostSection" class="bg-[#0f172a] rounded-2xl p-4 space-y-3 text-center">
+      <div class="text-xs text-slate-400">Room Code</div>
+      <div id="roomCode" class="text-3xl font-extrabold tracking-widest text-emerald-400">----</div>
+      <input type="file" id="audioFile" accept="audio/*" class="w-full text-xs text-slate-300" />
+      <audio id="hostAudio" controls class="w-full"></audio>
+    </div>
 
-          <!-- Selected Track Info -->
-          <div id="trackInfo" class="hidden flex items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2">
-            <div class="min-w-0">
-              <p id="songFileName" class="text-xs font-bold text-white truncate">No file selected</p>
-              <p id="songFileSize" class="text-[11px] text-slate-400">Ready to broadcast</p>
-            </div>
-            <button
-              type="button"
-              id="hostPlayPauseBtn"
-              onclick="toggleHostPlayback()"
-              class="shrink-0 px-3 py-1.5 rounded-lg bg-[#22c55e] hover:bg-green-400 text-[#052e16] text-xs font-extrabold transition"
-            >
-              ▶ Play
-            </button>
-          </div>
+    <div id="guestSection" class="hidden bg-[#0f172a] rounded-2xl p-4 space-y-3 text-center">
+      <input id="joinCode" maxlength="4" inputmode="numeric" placeholder="4-Digit Room Code"
+        class="w-full py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-center text-lg font-bold tracking-widest" />
+      <button onclick="joinRoom()" class="w-full py-2.5 rounded-xl bg-emerald-400 text-slate-950 text-sm font-extrabold">Connect</button>
+      <audio id="guestAudio" controls autoplay class="w-full"></audio>
+    </div>
+  </main>
 
-          <!-- Responsive Audio Visualizer Canvas (Sized dynamically via JS) -->
-          <div class="w-full h-16 rounded-xl bg-slate-900/90 border border-slate-800/80 overflow-hidden">
-            <canvas id="visualizer" class="block w-full h-full"></canvas>
-          </div>
+  <script>
+    const ADMIN_PASS = "sunil123";
+    let currentPin = localStorage.getItem("sunil_pin") || "123456";
+    let isAdmin = false;
+    let peer = null;
+    let roomId = null;
 
-          <!-- Native Audio Controls -->
-          <audio id="hostAudio" controls class="w-full h-10 rounded-lg"></audio>
+    function setMode(mode) {
+      const isUser = mode === "user";
+      document.getElementById("userBox").classList.toggle("hidden", !isUser);
+      document.getElementById("adminBox").classList.toggle("hidden", isUser);
+      document.getElementById("tabUserLogin").className = isUser
+        ? "py-2 rounded-xl text-xs font-bold bg-sky-400 text-slate-950"
+        : "py-2 rounded-xl text-xs font-bold text-slate-300";
+      document.getElementById("tabAdminLogin").className = !isUser
+        ? "py-2 rounded-xl text-xs font-bold bg-amber-400 text-slate-950"
+        : "py-2 rounded-xl text-xs font-bold text-slate-300";
+    }
 
-          <p id="hostStatus" class="text-xs font-medium text-amber-300 text-center">
-            Select a song and press Play to broadcast to connected speakers.
-          </p>
-        </div>
+    function openMain(adminMode) {
+      isAdmin = adminMode;
+      document.getElementById("lockScreen").classList.add("hidden");
+      document.getElementById("mainApp").classList.remove("hidden");
+      document.getElementById("adminBtn").classList.toggle("hidden", !adminMode);
+      initHostPeer();
+    }
 
-        <!-- Connected Speakers List -->
-        <div class="bg-[#0f172a] border bo
+    function loginUser() {
+      const val = document.getElementById("pinInput").value.trim();
+      if (val === currentPin) {
+        document.getElementById("userErr").classList.add("hidden");
+        openMain(false);
+      } else {
+        document.getElementById("userErr").classList.remove("hidden");
+      }
+    }
+
+    function loginAdmin() {
+      const val = document.getElementById("adminPassInput").value.trim();
+      if (val === ADMIN_PASS) {
+        document.getElementById("adminErr").classList.add("hidden");
+        openMain(true);
+      } else {
+        document.getElementById("adminErr").classList.remove("hidden");
+      }
+    }
+
+    function logout() {
+      isAdmin = false;
+      document.getElementById("adminPanel").classList.add("hidden");
+      document.getElementById("mainApp").classList.add("hidden");
+      document.getElementById("lockScreen").classList.remove("hidden");
+    }
+
+    function toggleAdminPanel() {
+      document.getElementById("adminPanel").classList.toggle("hidden");
+    }
+
+    function saveNewPin() {
+      const p = document.getElementById("newPinInput").value.trim();
+      if (/^\d{6}$/.test(p)) {
+        currentPin = p;
+        localStorage.setItem("sunil_pin", p);
+        document.getElementById("pinSavedMsg").classList.remove("hidden");
+      }
+    }
+
+    function switchRole(role) {
+      const isHost = role === "host";
+      document.getElementById("hostSection").classList.toggle("hidden", !isHost);
+      document.getElementById("guestSection").classList.toggle("hidden", isHost);
+      document.getElementById("btnHost").className = isHost
+        ? "py-2.5 rounded-xl text-xs font-bold bg-sky-400 text-slate-950"
+        : "py-2.5 rounded-xl text-xs font-bold text-slate-300";
+      document.getElementById("btnGuest").className = !isHost
+        ? "py-2.5 rounded-xl text-xs font-bold bg-sky-400 text-slate-950"
+        : "py-2.5 rounded-xl text-xs font-bold text-slate-300";
+    }
+
+    function initHostPeer() {
+      roomId = String(Math.floor(1000 + Math.random() * 9000));
+      document.getElementById("roomCode").textContent = roomId;
+      if (peer) peer.destroy();
+      peer = new Peer("sunil-room-" + roomId);
+
+      const audioEl = document.getElementById("hostAudio");
+      document.getElementById("audioFile").onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        audioEl.src = URL.createObjectURL(file);
+        audioEl.play();
+      };
+
+      peer.on("call", (call) => {
+        const stream = audioEl.captureStream ? audioEl.captureStream() : audioEl.mozCaptureStream();
+        call.answer(stream);
+      });
+    }
+
+    function joinRoom() {
+      const code = document.getElementById("joinCode").value.trim();
+      if (!/^\d{4}$/.test(code)) return;
+      if (peer) peer.destroy();
+      peer = new Peer();
+      peer.on("open", () => {
+        const dummy = new MediaStream();
+        const call = peer.call("sunil-room-" + code, dummy);
+        call.on("stream", (remoteStream) => {
+          const gAudio = document.getElementById("guestAudio");
+          gAudio.srcObject = remoteStream;
+          gAudio.play();
+        });
+      });
+    }
+  </script>
+</body>
+</html>
